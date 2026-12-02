@@ -60,10 +60,10 @@
       bill_depth_mm <= 16.4 & island == "Biscoe"
       
       [[3]]
-      bill_depth_mm <= 16.4 & island == "Biscoe"
+      bill_depth_mm <= 16.4 & island == "Dream"
       
       [[4]]
-      bill_depth_mm <= 16.4 & island == "Biscoe"
+      bill_depth_mm <= 16.4 & island == "Torgersen"
       
       [[5]]
       bill_depth_mm > 16.4 & is.na(bill_length_mm)
@@ -100,7 +100,8 @@
           bill_depth_mm > 18.799999
       
       [[14]]
-      bill_depth_mm > 16.4 & bill_length_mm > 44.5 & island == "Biscoe"
+      bill_depth_mm > 16.4 & bill_length_mm > 44.5 & island %in% c("Dream", 
+          "Torgersen")
       
 
 # extract_rules.bagger() validates tree

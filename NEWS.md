@@ -1,5 +1,11 @@
 # lorax (development version)
 
+* `active_predictors()` for C5.0 models now finds the predictors in every boosting trial; previously, trials after the first had none. Predictors that are only used in categorical splits are also included.
+
+* `extract_rules()` and `active_predictors()` for C5.0 models are much faster, especially for large boosted models. The model text is now parsed once, for all lines at the same time, instead of once per line and per trial.
+
+* `extract_rules()` for tree-based C5.0 models now returns the rules for each requested boosting trial; previously, the rules for the first trial were returned for every trial. Categorical splits now use the factor levels for each branch, a missing value branch uses `is.na()`, and levels that contain commas are kept intact (also for rule-based models).
+
 # lorax 0.3.0
 
 * `active_predictors()`, `as.party()`, `extract_rules()`, `num_ensemble_members()`, and `var_imp()` now work with xgboost models that use factor predictors as categorical features (xgboost 3.0.0 and later), such as those from parsnip's `"xgboost3"` engine. Previously these failed with an error from xgboost. Models fit with indicator variables are processed as before.

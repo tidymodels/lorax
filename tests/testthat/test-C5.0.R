@@ -686,100 +686,153 @@ test_that("extract_rules.C5.0() handles mixed numeric and categorical conditions
 
 # Internal C5.0 tree parsing functions ----------------------------------------
 
-test_that("c5_parse_tree_line correctly parses tree lines", {
-  # Test parsing various line formats
-  line1 <- 'type="2" class="setosa" freq="50,50,50" att="Petal.Length" forks="2" cut="2.45"'
-  parsed1 <- lorax:::c5_parse_tree_line(line1)
-
-  expect_equal(parsed1$type, 2L)
-  expect_equal(parsed1$class, "setosa")
-  expect_equal(parsed1$freq, "50,50,50")
-  expect_equal(parsed1$att, "Petal.Length")
-  expect_equal(parsed1$forks, 2L)
-  expect_equal(parsed1$cut, 2.45)
-
-  # Test leaf node
-  line2 <- 'type="0" class="versicolor" freq="0,47,3"'
-  parsed2 <- lorax:::c5_parse_tree_line(line2)
-
-  expect_equal(parsed2$type, 0L)
-  expect_equal(parsed2$class, "versicolor")
-  expect_equal(parsed2$freq, "0,47,3")
-})
-
-test_that("c5_build_tree_structure builds correct hierarchy", {
-  # Simple tree with one split and two leaves
+test_that("c5_field() and c5_elts() parse all lines at once", {
   lines <- c(
-    'type="2" class="setosa" freq="50,50,50" att="Petal.Length" forks="2" cut="2.45"',
-    'type="0" class="setosa" freq="50,0,0"',
-    'type="0" class="versicolor" freq="0,50,50"'
+    'type="2" class="a" freq="5,5" att="x 1" forks="3" cut="2.45"',
+    'type="0" class="a"',
+    'type="3" class="b" att="f" forks="2" elts="u","v,w" elts="z"'
   )
 
-  parsed_lines <- lapply(lines, lorax:::c5_parse_tree_line)
-  tree <- lorax:::c5_build_tree_structure(parsed_lines)
-
-  # Root should have type 2 and 2 children
-  expect_equal(tree$properties$type, 2L)
-  expect_length(tree$children, 2)
-
-  # Children should be leaf nodes
-  expect_equal(tree$children[[1]]$properties$type, 0L)
-  expect_equal(tree$children[[2]]$properties$type, 0L)
+  expect_equal(c5_field(lines, "type"), c("2", "0", "3"))
+  expect_equal(c5_field(lines, "att"), c("x 1", NA, "f"))
+  expect_equal(c5_field(lines, "cut"), c("2.45", NA, NA))
+  expect_equal(c5_elts(lines), list(NULL, NULL, list(c("u", "v,w"), "z")))
 })
 
-test_that("c5_extract_tree_paths extracts correct paths", {
-  # Build a simple tree
-  lines <- c(
-    'type="2" class="setosa" freq="50,50,50" att="Petal.Length" forks="2" cut="2.45"',
-    'type="0" class="setosa" freq="50,0,0"',
-    'type="0" class="versicolor" freq="0,50,50"'
-  )
-
-  parsed_lines <- lapply(lines, lorax:::c5_parse_tree_line)
-  tree <- lorax:::c5_build_tree_structure(parsed_lines)
-  paths <- lorax:::c5_extract_tree_paths(tree)
-
-  # Should have 2 paths (one to each leaf)
-  expect_length(paths, 2)
-
-  # First path: Petal.Length <= 2.45 -> setosa
-  expect_length(paths[[1]]$conditions, 1)
-  expect_equal(paths[[1]]$conditions[[1]]$att, "Petal.Length")
-  expect_equal(paths[[1]]$conditions[[1]]$op, "<=")
-  expect_equal(paths[[1]]$class, "setosa")
-
-  # Second path: Petal.Length > 2.45 -> versicolor
-  expect_length(paths[[2]]$conditions, 1)
-  expect_equal(paths[[2]]$conditions[[1]]$att, "Petal.Length")
-  expect_equal(paths[[2]]$conditions[[1]]$op, ">")
-  expect_equal(paths[[2]]$class, "versicolor")
-})
-
-test_that("c5_extract_rules_from_tree handles different node types", {
-  # Simple tree with threshold split
+test_that("c5_parse_tree_text() assigns nodes to trees", {
   tree_text <- 'id="See5/C5.0 2.07 GPL Edition 2024-01-01"
-entries="1"
-type="2" class="setosa" freq="50,50,50" att="Petal.Length" forks="2" cut="2.45"
-type="0" class="setosa" freq="50,0,0"
-type="0" class="versicolor" freq="0,50,50"'
+entries="2"
+type="2" class="a" freq="6,4" att="x" forks="3" cut="2.45"
+type="0" class="a"
+type="0" class="a" freq="5,0"
+type="3" class="b" freq="1,4" att="f" forks="2" elts="u","v" elts="w"
+type="0" class="a" freq="1,0"
+type="0" class="b" freq="0,4"
+type="0" class="a" freq="6,4"'
 
-  # Parse the tree
-  result <- lorax:::c5_extract_rules_from_tree(tree_text, trial = 1L)
+  nodes <- c5_parse_tree_text(tree_text)
 
-  # Should have 2 rules (one for each leaf)
-  expect_equal(nrow(result), 2)
+  expect_equal(nodes$forks, c(3L, 0L, 0L, 2L, 0L, 0L, 0L))
+  expect_equal(nodes$tree, c(1L, 1L, 1L, 1L, 1L, 1L, 2L))
+  expect_equal(nodes$cut[1], 2.45)
+})
 
-  # Check first rule (Petal.Length <= 2.45)
-  rule1 <- result$rules[[1]]
-  expect_true(is.language(rule1))
-  expect_true(grepl("Petal.Length", deparse(rule1)))
-  expect_true(grepl("<=", deparse(rule1)))
+test_that("c5_tree_rules() builds a rule for each terminal node", {
+  tree_text <- 'type="2" class="a" freq="6,4" att="x" forks="3" cut="2.45"
+type="0" class="a"
+type="0" class="a" freq="5,0"
+type="3" class="b" freq="1,4" att="f" forks="3" elts="N/A" elts="u","v" elts="w"
+type="0" class="b"
+type="1" class="a" freq="1,0" att="g" forks="3"
+type="0" class="a"
+type="0" class="a" freq="1,0"
+type="0" class="a"
+type="0" class="b" freq="0,4"'
 
-  # Check second rule (Petal.Length > 2.45)
-  rule2 <- result$rules[[2]]
-  expect_true(is.language(rule2))
-  expect_true(grepl("Petal.Length", deparse(rule2)))
-  expect_true(grepl(">", deparse(rule2)))
+  nodes <- c5_parse_tree_text(tree_text)
+  rules <- c5_tree_rules(nodes, seq_along(nodes$tree), list(g = c("p", "q")))
+
+  expect_equal(
+    rules,
+    list(
+      quote(is.na(x)),
+      quote(x <= 2.45),
+      quote(x > 2.45 & is.na(f)),
+      quote(x > 2.45 & f %in% c("u", "v") & is.na(g)),
+      quote(x > 2.45 & f %in% c("u", "v") & g == "p"),
+      quote(x > 2.45 & f %in% c("u", "v") & g == "q"),
+      quote(x > 2.45 & f == "w")
+    )
+  )
+
+  no_levels <- c5_tree_rules(nodes, seq_along(nodes$tree))
+  expect_equal(
+    no_levels[[5]],
+    quote(x > 2.45 & f %in% c("u", "v") & g == "branch2")
+  )
+})
+
+test_that("c5_tree_rules() handles a tree without splits", {
+  nodes <- c5_parse_tree_text('type="0" class="a" freq="6,4"')
+  expect_equal(c5_tree_rules(nodes, 1L), list(TRUE))
+})
+
+test_that("c5_rule_condition_exprs() converts each condition type", {
+  lines <- c(
+    'type="1" att="f" val="u"',
+    'type="2" att="x" cut="2.45" result="<"',
+    'type="2" att="x" cut="2.45" result=">"',
+    'type="3" att="f" elts="u","v,w"',
+    'type="3" att="f" elts="u"',
+    'type="2" att="x" result=">"'
+  )
+
+  expect_equal(
+    c5_rule_condition_exprs(lines),
+    list(
+      quote(f == "u"),
+      quote(x < 2.45),
+      quote(x > 2.45),
+      rlang::call2("%in%", quote(f), c("u", "v,w")),
+      quote(f == "u"),
+      NULL
+    )
+  )
+})
+
+test_that("extract_rules.C5.0() uses the tree for each boosting trial", {
+  skip_if_not_installed("C50")
+
+  wa_trees <- get_wa_trees_data()[1:500, ]
+  set.seed(7316)
+  c5_boost <- C50::C5.0(
+    class ~ elevation + county + roughness,
+    data = wa_trees,
+    trials = 3
+  )
+  n_trials <- num_ensemble_members(c5_boost)
+  skip_if(n_trials < 2)
+
+  rules <- extract_rules(c5_boost, tree = seq_len(n_trials))
+  rule_text <- vapply(rules$rules, deparse1, character(1))
+
+  expect_false(identical(
+    rule_text[rules$tree == 1],
+    rule_text[rules$tree == 2]
+  ))
+
+  # The rules of a tree partition the training set
+  matches <- vapply(
+    rules$rules,
+    \(rule) as.integer(eval(rule, wa_trees)),
+    integer(nrow(wa_trees))
+  )
+  for (i in seq_len(n_trials)) {
+    expect_all_equal(rowSums(matches[, rules$tree == i, drop = FALSE]), 1)
+  }
+})
+
+test_that("active_predictors.C5.0() finds predictors in every boosting trial", {
+  skip_if_not_installed("C50")
+
+  wa_trees <- get_wa_trees_data()[1:500, ]
+  set.seed(7316)
+  c5_boost <- C50::C5.0(
+    class ~ elevation + county + roughness,
+    data = wa_trees,
+    trials = 3
+  )
+  n_trials <- num_ensemble_members(c5_boost)
+  skip_if(n_trials < 2)
+
+  result <- active_predictors(c5_boost, tree = seq_len(n_trials))
+  rules <- extract_rules(c5_boost, tree = seq_len(n_trials))
+  in_rules <- lapply(
+    split(rules$rules, rules$tree),
+    \(x) sort(unique(unlist(lapply(x, all.vars))))
+  )
+
+  expect_equal(result$active_predictors, unname(in_rules))
 })
 
 # active_predictors() tests ---------------------------------------------------
