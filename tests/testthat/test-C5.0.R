@@ -1,5 +1,5 @@
 test_that("as.party.C5.0 returns valid party object for single tree", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
@@ -13,7 +13,7 @@ test_that("as.party.C5.0 returns valid party object for single tree", {
 })
 
 test_that("as.party.C5.0 works with binary classification", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
 
   data <- get_binary_data()
 
@@ -25,7 +25,7 @@ test_that("as.party.C5.0 works with binary classification", {
 })
 
 test_that("as.party.C5.0 works with penguins data", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
 
   penguins_data <- get_penguins_data()
 
@@ -37,7 +37,7 @@ test_that("as.party.C5.0 works with penguins data", {
 })
 
 test_that("as.party.C5.0 validates tree parameter", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
@@ -48,7 +48,8 @@ test_that("as.party.C5.0 validates tree parameter", {
     error = TRUE
   )
   # When tree exceeds num_trials, it should warn and use max tree
-  expect_snapshot(lorax::as.party(c5_model, tree = 5, data = penguins))
+  expect_snapshot(res <- lorax::as.party(c5_model, tree = 5, data = penguins))
+  expect_identical(res$node, lorax::as.party(c5_model, data = penguins)$node)
   expect_snapshot(
     lorax::as.party(c5_model, tree = c(1, 2), data = penguins),
     error = TRUE
@@ -59,18 +60,49 @@ test_that("as.party.C5.0 validates tree parameter", {
   )
 })
 
-test_that("as.party.C5.0 requires data parameter", {
-  skip_if_not_installed("C50")
+test_that("as.party.C5.0 finds the training data without the data argument", {
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
   c5_model <- C50::C5.0(species ~ ., data = penguins)
 
-  expect_snapshot(lorax::as.party(c5_model, tree = 1), error = TRUE)
+  expect_equal(
+    lorax::as.party(c5_model)$fitted,
+    lorax::as.party(c5_model, data = penguins)$fitted
+  )
+})
+
+test_that("as.party.C5.0 uses the conversion in C50", {
+  skip_if_not_installed("C50", "1.0.1.9000")
+  skip_if_not_installed("palmerpenguins")
+
+  penguins <- get_penguins_data()
+  c5_model <- C50::C5.0(species ~ ., data = penguins)
+  c5_boost <- C50::C5.0(species ~ ., data = penguins, trials = 5)
+  skip_if(num_ensemble_members(c5_boost) < 3)
+
+  p <- lorax::as.party(c5_model, data = penguins)
+  expect_s3_class(p, "constparty")
+  expect_identical(
+    as.character(predict(p, newdata = penguins)),
+    as.character(predict(c5_model, penguins))
+  )
+
+  # `tree` counts from one and C50's `trial` from zero
+  p3 <- lorax::as.party(c5_boost, tree = 3, data = penguins)
+  expect_identical(
+    p3$node,
+    C50::as.party.C5.0(c5_boost, trial = 2, data = penguins)$node
+  )
+  expect_identical(
+    lorax::as.party(c5_boost, trial = 2, data = penguins)$node,
+    p3$node
+  )
 })
 
 test_that("as.party.C5.0 works with boosted models", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
@@ -92,11 +124,15 @@ test_that("as.party.C5.0 works with boosted models", {
     error = TRUE
   )
   # When tree exceeds num_trials, it should warn and use max tree
-  expect_snapshot(lorax::as.party(c5_boost, tree = 11, data = penguins))
+  expect_snapshot(res <- lorax::as.party(c5_boost, tree = 11, data = penguins))
+  expect_identical(
+    res$node,
+    lorax::as.party(c5_boost, tree = 10, data = penguins)$node
+  )
 })
 
 test_that("as.party.C5.0 extracts different boosted trees", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
@@ -131,7 +167,7 @@ test_that("as.party.C5.0 extracts different boosted trees", {
 })
 
 test_that("as.party.C5.0 rejects rule-based models", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
@@ -144,7 +180,7 @@ test_that("as.party.C5.0 rejects rule-based models", {
 })
 
 test_that("as.party.C5.0 does not show asterisks in node summaries", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
@@ -162,7 +198,7 @@ test_that("as.party.C5.0 does not show asterisks in node summaries", {
 })
 
 test_that("as.party.C5.0 properly assigns all observations to terminal nodes", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
@@ -191,7 +227,7 @@ test_that("as.party.C5.0 properly assigns all observations to terminal nodes", {
 })
 
 test_that("as.party.C5.0 properly routes observations through categorical splits", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
 
   # Use wa_trees data which has categorical variables and multiway splits
   wa_trees <- get_wa_trees_data()
@@ -225,7 +261,7 @@ test_that("as.party.C5.0 properly routes observations through categorical splits
 })
 
 test_that("as.party.C5.0 handles multiway categorical splits correctly", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
 
   # Use wa_trees which has a 4-way county split
   wa_trees <- get_wa_trees_data()
@@ -686,100 +722,243 @@ test_that("extract_rules.C5.0() handles mixed numeric and categorical conditions
 
 # Internal C5.0 tree parsing functions ----------------------------------------
 
-test_that("c5_parse_tree_line correctly parses tree lines", {
-  # Test parsing various line formats
-  line1 <- 'type="2" class="setosa" freq="50,50,50" att="Petal.Length" forks="2" cut="2.45"'
-  parsed1 <- lorax:::c5_parse_tree_line(line1)
-
-  expect_equal(parsed1$type, 2L)
-  expect_equal(parsed1$class, "setosa")
-  expect_equal(parsed1$freq, "50,50,50")
-  expect_equal(parsed1$att, "Petal.Length")
-  expect_equal(parsed1$forks, 2L)
-  expect_equal(parsed1$cut, 2.45)
-
-  # Test leaf node
-  line2 <- 'type="0" class="versicolor" freq="0,47,3"'
-  parsed2 <- lorax:::c5_parse_tree_line(line2)
-
-  expect_equal(parsed2$type, 0L)
-  expect_equal(parsed2$class, "versicolor")
-  expect_equal(parsed2$freq, "0,47,3")
-})
-
-test_that("c5_build_tree_structure builds correct hierarchy", {
-  # Simple tree with one split and two leaves
+test_that("c5_field() and c5_elts() parse all lines at once", {
   lines <- c(
-    'type="2" class="setosa" freq="50,50,50" att="Petal.Length" forks="2" cut="2.45"',
-    'type="0" class="setosa" freq="50,0,0"',
-    'type="0" class="versicolor" freq="0,50,50"'
+    'type="2" class="a" freq="5,5" att="x 1" forks="3" cut="2.45"',
+    'type="0" class="a"',
+    'type="3" class="b" att="f" forks="2" elts="u","v,w" elts="z"'
   )
 
-  parsed_lines <- lapply(lines, lorax:::c5_parse_tree_line)
-  tree <- lorax:::c5_build_tree_structure(parsed_lines)
-
-  # Root should have type 2 and 2 children
-  expect_equal(tree$properties$type, 2L)
-  expect_length(tree$children, 2)
-
-  # Children should be leaf nodes
-  expect_equal(tree$children[[1]]$properties$type, 0L)
-  expect_equal(tree$children[[2]]$properties$type, 0L)
+  expect_equal(c5_field(lines, "type"), c("2", "0", "3"))
+  expect_equal(c5_field(lines, "att"), c("x 1", NA, "f"))
+  expect_equal(c5_field(lines, "cut"), c("2.45", NA, NA))
+  expect_equal(c5_elts(lines), list(NULL, NULL, list(c("u", "v,w"), "z")))
 })
 
-test_that("c5_extract_tree_paths extracts correct paths", {
-  # Build a simple tree
-  lines <- c(
-    'type="2" class="setosa" freq="50,50,50" att="Petal.Length" forks="2" cut="2.45"',
-    'type="0" class="setosa" freq="50,0,0"',
-    'type="0" class="versicolor" freq="0,50,50"'
-  )
+test_that("c5_field() and c5_elts() handle escaped characters", {
+  line <- 'type="3" att="a \\"b\\" \\\\" forks="2" elts="u","v \\"q\\"" elts="z\\\\"'
 
-  parsed_lines <- lapply(lines, lorax:::c5_parse_tree_line)
-  tree <- lorax:::c5_build_tree_structure(parsed_lines)
-  paths <- lorax:::c5_extract_tree_paths(tree)
-
-  # Should have 2 paths (one to each leaf)
-  expect_length(paths, 2)
-
-  # First path: Petal.Length <= 2.45 -> setosa
-  expect_length(paths[[1]]$conditions, 1)
-  expect_equal(paths[[1]]$conditions[[1]]$att, "Petal.Length")
-  expect_equal(paths[[1]]$conditions[[1]]$op, "<=")
-  expect_equal(paths[[1]]$class, "setosa")
-
-  # Second path: Petal.Length > 2.45 -> versicolor
-  expect_length(paths[[2]]$conditions, 1)
-  expect_equal(paths[[2]]$conditions[[1]]$att, "Petal.Length")
-  expect_equal(paths[[2]]$conditions[[1]]$op, ">")
-  expect_equal(paths[[2]]$class, "versicolor")
+  expect_equal(c5_field(line, "att"), 'a "b" \\')
+  expect_equal(c5_field(line, "forks"), "2")
+  expect_equal(c5_elts(line), list(list(c("u", 'v "q"'), "z\\")))
 })
 
-test_that("c5_extract_rules_from_tree handles different node types", {
-  # Simple tree with threshold split
+test_that("c5_parse_tree_text() assigns nodes to trees", {
   tree_text <- 'id="See5/C5.0 2.07 GPL Edition 2024-01-01"
-entries="1"
-type="2" class="setosa" freq="50,50,50" att="Petal.Length" forks="2" cut="2.45"
-type="0" class="setosa" freq="50,0,0"
-type="0" class="versicolor" freq="0,50,50"'
+entries="2"
+type="2" class="a" freq="6,4" att="x" forks="3" cut="2.45"
+type="0" class="a"
+type="0" class="a" freq="5,0"
+type="3" class="b" freq="1,4" att="f" forks="2" elts="u","v" elts="w"
+type="0" class="a" freq="1,0"
+type="0" class="b" freq="0,4"
+type="0" class="a" freq="6,4"'
 
-  # Parse the tree
-  result <- lorax:::c5_extract_rules_from_tree(tree_text, trial = 1L)
+  nodes <- c5_parse_tree_text(tree_text)
 
-  # Should have 2 rules (one for each leaf)
-  expect_equal(nrow(result), 2)
+  expect_equal(nodes$forks, c(3L, 0L, 0L, 2L, 0L, 0L, 0L))
+  expect_equal(nodes$tree, c(1L, 1L, 1L, 1L, 1L, 1L, 2L))
+  expect_equal(nodes$cut[1], 2.45)
+})
 
-  # Check first rule (Petal.Length <= 2.45)
-  rule1 <- result$rules[[1]]
-  expect_true(is.language(rule1))
-  expect_true(grepl("Petal.Length", deparse(rule1)))
-  expect_true(grepl("<=", deparse(rule1)))
+test_that("c5_tree_rules() builds a rule for each terminal node", {
+  tree_text <- 'type="2" class="a" freq="6,4" att="x" forks="3" cut="2.45"
+type="0" class="a"
+type="0" class="a" freq="5,0"
+type="3" class="b" freq="1,4" att="f" forks="3" elts="N/A" elts="u","v" elts="w"
+type="0" class="b"
+type="1" class="a" freq="1,0" att="g" forks="3"
+type="0" class="a"
+type="0" class="a" freq="1,0"
+type="0" class="a"
+type="0" class="b" freq="0,4"'
 
-  # Check second rule (Petal.Length > 2.45)
-  rule2 <- result$rules[[2]]
-  expect_true(is.language(rule2))
-  expect_true(grepl("Petal.Length", deparse(rule2)))
-  expect_true(grepl(">", deparse(rule2)))
+  nodes <- c5_parse_tree_text(tree_text)
+  rules <- c5_tree_rules(nodes, seq_along(nodes$tree), list(g = c("p", "q")))
+
+  # The "not applicable" branches do not get rules
+  expect_equal(
+    rules,
+    list(
+      quote(x <= 2.45),
+      quote(x > 2.45 & f %in% c("u", "v") & g == "p"),
+      quote(x > 2.45 & f %in% c("u", "v") & g == "q"),
+      quote(x > 2.45 & f == "w")
+    )
+  )
+
+  no_levels <- c5_tree_rules(nodes, seq_along(nodes$tree))
+  expect_equal(
+    no_levels[[2]],
+    quote(x > 2.45 & f %in% c("u", "v") & g == "branch2")
+  )
+})
+
+test_that("c5_tree_rules() skips everything below a not applicable branch", {
+  tree_text <- 'type="2" class="a" freq="6,4" att="x" forks="3" cut="2.45"
+type="2" class="a" att="z" forks="2" cut="1"
+type="0" class="a"
+type="0" class="a"
+type="0" class="a" freq="5,0"
+type="0" class="b" freq="1,4"'
+
+  nodes <- c5_parse_tree_text(tree_text)
+  expect_equal(
+    c5_tree_rules(nodes, seq_along(nodes$tree)),
+    list(quote(x <= 2.45), quote(x > 2.45))
+  )
+})
+
+test_that("c5_tree_rules() keeps a factor level named N/A", {
+  tree_text <- 'type="3" class="a" freq="6,4" att="f" forks="3" elts="N/A" elts="N/A" elts="u","v"
+type="0" class="a"
+type="0" class="a" freq="5,0"
+type="0" class="b" freq="1,4"
+type="3" class="a" freq="6,4" att="f" forks="2" elts="N/A" elts="u","v"
+type="0" class="a" freq="5,0"
+type="0" class="b" freq="1,4"'
+
+  nodes <- c5_parse_tree_text(tree_text)
+  lvls <- list(f = c("N/A", "u", "v"))
+  expected <- list(quote(f == "N/A"), quote(f %in% c("u", "v")))
+
+  expect_equal(c5_tree_rules(nodes, which(nodes$tree == 1L), lvls), expected)
+  expect_equal(c5_tree_rules(nodes, which(nodes$tree == 2L), lvls), expected)
+  expect_equal(
+    c5_tree_rules(nodes, which(nodes$tree == 2L), list(f = c("u", "v"))),
+    expected[2]
+  )
+})
+
+test_that("c5_predictor_levels() uses the levels saved with the model", {
+  spec <- list(
+    names = c("x", "f"),
+    discrete = c(FALSE, TRUE),
+    levels = list(NULL, c("u", "v"))
+  )
+
+  expect_equal(
+    c5_predictor_levels(list(spec = spec, xlevels = list(f = "old"))),
+    list(f = c("u", "v"))
+  )
+  expect_equal(
+    c5_predictor_levels(list(xlevels = list(f = "old"))),
+    list(f = "old")
+  )
+  expect_null(c5_predictor_levels(list()))
+})
+
+test_that("c5_tree_rules() handles a tree without splits", {
+  nodes <- c5_parse_tree_text('type="0" class="a" freq="6,4"')
+  expect_equal(c5_tree_rules(nodes, 1L), list(TRUE))
+})
+
+test_that("c5_rule_condition_exprs() converts each condition type", {
+  lines <- c(
+    'type="1" att="f" val="u"',
+    'type="2" att="x" cut="2.45" result="<"',
+    'type="2" att="x" cut="2.45" result=">"',
+    'type="3" att="f" elts="u","v,w"',
+    'type="3" att="f" elts="u"',
+    'type="2" att="x" result=">"'
+  )
+
+  expect_equal(
+    c5_rule_condition_exprs(lines),
+    list(
+      quote(f == "u"),
+      quote(x < 2.45),
+      quote(x > 2.45),
+      rlang::call2("%in%", quote(f), c("u", "v,w")),
+      quote(f == "u"),
+      NULL
+    )
+  )
+})
+
+test_that("extract_rules.C5.0() uses the tree for each boosting trial", {
+  skip_if_not_installed("C50")
+
+  wa_trees <- get_wa_trees_data()[1:500, ]
+  set.seed(7316)
+  c5_boost <- C50::C5.0(
+    class ~ elevation + county + roughness,
+    data = wa_trees,
+    trials = 3
+  )
+  n_trials <- num_ensemble_members(c5_boost)
+  skip_if(n_trials < 2)
+
+  rules <- extract_rules(c5_boost, tree = seq_len(n_trials))
+  rule_text <- vapply(rules$rules, deparse1, character(1))
+
+  expect_false(identical(
+    rule_text[rules$tree == 1],
+    rule_text[rules$tree == 2]
+  ))
+
+  # The rules of a tree partition the training set
+  matches <- vapply(
+    rules$rules,
+    \(rule) as.integer(eval(rule, wa_trees)),
+    integer(nrow(wa_trees))
+  )
+  for (i in seq_len(n_trials)) {
+    expect_all_equal(rowSums(matches[, rules$tree == i, drop = FALSE]), 1)
+  }
+})
+
+test_that("extract_rules.C5.0() only has rules that samples can match", {
+  skip_if_not_installed("C50")
+
+  wa_trees <- get_wa_trees_data()[1:500, ]
+  wa_trees$county <- factor(wa_trees$county)
+  levels(wa_trees$county)[1:3] <- c("N/A", "a \"b\" \\", "c,d")
+  predictors <- wa_trees[, c("elevation", "county", "roughness")]
+
+  for (subset in c(TRUE, FALSE)) {
+    # No formula, so the levels come from the model specification
+    c5_fit <- C50::C5.0(
+      x = predictors,
+      y = wa_trees$class,
+      control = C50::C5.0Control(subset = subset)
+    )
+    skip_if(is.null(c5_fit$spec))
+
+    rules <- extract_rules(c5_fit)
+    expect_false(any(c("is.na", "branch2") %in% all.names(rules$rules)))
+
+    matches <- vapply(
+      rules$rules,
+      \(rule) as.integer(eval(rule, predictors)),
+      integer(nrow(predictors))
+    )
+    expect_all_equal(rowSums(matches), 1)
+    expect_all_true(colSums(matches) > 0)
+  }
+})
+
+test_that("active_predictors.C5.0() finds predictors in every boosting trial", {
+  skip_if_not_installed("C50")
+
+  wa_trees <- get_wa_trees_data()[1:500, ]
+  set.seed(7316)
+  c5_boost <- C50::C5.0(
+    class ~ elevation + county + roughness,
+    data = wa_trees,
+    trials = 3
+  )
+  n_trials <- num_ensemble_members(c5_boost)
+  skip_if(n_trials < 2)
+
+  result <- active_predictors(c5_boost, tree = seq_len(n_trials))
+  rules <- extract_rules(c5_boost, tree = seq_len(n_trials))
+  in_rules <- lapply(
+    split(rules$rules, rules$tree),
+    \(x) sort(unique(unlist(lapply(x, all.vars))))
+  )
+
+  expect_equal(result$active_predictors, unname(in_rules))
 })
 
 # active_predictors() tests ---------------------------------------------------
@@ -1087,7 +1266,7 @@ test_that("num_ensemble_members() uses the actual number of C5.0 trials", {
 })
 
 test_that("as.party matches C5.0 at split boundary", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
 
   dat <- data.frame(
     x = c(1, 2, 3, 4, 5, 6),
