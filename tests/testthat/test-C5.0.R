@@ -1,5 +1,5 @@
 test_that("as.party.C5.0 returns valid party object for single tree", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
@@ -13,7 +13,7 @@ test_that("as.party.C5.0 returns valid party object for single tree", {
 })
 
 test_that("as.party.C5.0 works with binary classification", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
 
   data <- get_binary_data()
 
@@ -25,7 +25,7 @@ test_that("as.party.C5.0 works with binary classification", {
 })
 
 test_that("as.party.C5.0 works with penguins data", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
 
   penguins_data <- get_penguins_data()
 
@@ -37,7 +37,7 @@ test_that("as.party.C5.0 works with penguins data", {
 })
 
 test_that("as.party.C5.0 validates tree parameter", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
@@ -48,7 +48,8 @@ test_that("as.party.C5.0 validates tree parameter", {
     error = TRUE
   )
   # When tree exceeds num_trials, it should warn and use max tree
-  expect_snapshot(lorax::as.party(c5_model, tree = 5, data = penguins))
+  expect_snapshot(res <- lorax::as.party(c5_model, tree = 5, data = penguins))
+  expect_identical(res$node, lorax::as.party(c5_model, data = penguins)$node)
   expect_snapshot(
     lorax::as.party(c5_model, tree = c(1, 2), data = penguins),
     error = TRUE
@@ -59,18 +60,49 @@ test_that("as.party.C5.0 validates tree parameter", {
   )
 })
 
-test_that("as.party.C5.0 requires data parameter", {
-  skip_if_not_installed("C50")
+test_that("as.party.C5.0 finds the training data without the data argument", {
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
   c5_model <- C50::C5.0(species ~ ., data = penguins)
 
-  expect_snapshot(lorax::as.party(c5_model, tree = 1), error = TRUE)
+  expect_equal(
+    lorax::as.party(c5_model)$fitted,
+    lorax::as.party(c5_model, data = penguins)$fitted
+  )
+})
+
+test_that("as.party.C5.0 uses the conversion in C50", {
+  skip_if_not_installed("C50", "1.0.1.9000")
+  skip_if_not_installed("palmerpenguins")
+
+  penguins <- get_penguins_data()
+  c5_model <- C50::C5.0(species ~ ., data = penguins)
+  c5_boost <- C50::C5.0(species ~ ., data = penguins, trials = 5)
+  skip_if(num_ensemble_members(c5_boost) < 3)
+
+  p <- lorax::as.party(c5_model, data = penguins)
+  expect_s3_class(p, "constparty")
+  expect_identical(
+    as.character(predict(p, newdata = penguins)),
+    as.character(predict(c5_model, penguins))
+  )
+
+  # `tree` counts from one and C50's `trial` from zero
+  p3 <- lorax::as.party(c5_boost, tree = 3, data = penguins)
+  expect_identical(
+    p3$node,
+    C50::as.party.C5.0(c5_boost, trial = 2, data = penguins)$node
+  )
+  expect_identical(
+    lorax::as.party(c5_boost, trial = 2, data = penguins)$node,
+    p3$node
+  )
 })
 
 test_that("as.party.C5.0 works with boosted models", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
@@ -92,11 +124,15 @@ test_that("as.party.C5.0 works with boosted models", {
     error = TRUE
   )
   # When tree exceeds num_trials, it should warn and use max tree
-  expect_snapshot(lorax::as.party(c5_boost, tree = 11, data = penguins))
+  expect_snapshot(res <- lorax::as.party(c5_boost, tree = 11, data = penguins))
+  expect_identical(
+    res$node,
+    lorax::as.party(c5_boost, tree = 10, data = penguins)$node
+  )
 })
 
 test_that("as.party.C5.0 extracts different boosted trees", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
@@ -131,7 +167,7 @@ test_that("as.party.C5.0 extracts different boosted trees", {
 })
 
 test_that("as.party.C5.0 rejects rule-based models", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
@@ -144,7 +180,7 @@ test_that("as.party.C5.0 rejects rule-based models", {
 })
 
 test_that("as.party.C5.0 does not show asterisks in node summaries", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
@@ -162,7 +198,7 @@ test_that("as.party.C5.0 does not show asterisks in node summaries", {
 })
 
 test_that("as.party.C5.0 properly assigns all observations to terminal nodes", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
   skip_if_not_installed("palmerpenguins")
 
   penguins <- get_penguins_data()
@@ -191,7 +227,7 @@ test_that("as.party.C5.0 properly assigns all observations to terminal nodes", {
 })
 
 test_that("as.party.C5.0 properly routes observations through categorical splits", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
 
   # Use wa_trees data which has categorical variables and multiway splits
   wa_trees <- get_wa_trees_data()
@@ -225,7 +261,7 @@ test_that("as.party.C5.0 properly routes observations through categorical splits
 })
 
 test_that("as.party.C5.0 handles multiway categorical splits correctly", {
-  skip_if_not_installed("C50")
+  skip_if_not_installed("C50", "1.0.1.9000")
 
   # Use wa_trees which has a 4-way county split
   wa_trees <- get_wa_trees_data()

@@ -4,7 +4,7 @@
 \alias{as.party.C5.0}
 \title{Convert C5.0 model to party object}
 \usage{
-\method{as.party}{C5.0}(obj, tree = 1L, data = NULL, ...)
+\method{as.party}{C5.0}(obj, tree = 1L, data = NULL, ..., trial = NULL)
 }
 \arguments{
 \item{obj}{A \code{C5.0} object from the \pkg{C50} package.}
@@ -13,11 +13,17 @@
 default is 1). For single tree models, use \code{tree = 1}. For boosted models
 with \code{trials > 1}, this selects which boosting iteration to extract.}
 
-\item{data}{Data.frame containing the training data, including both predictors
-and response variable. Required for proper party object creation with fitted
-values and node summaries.}
+\item{data}{An optional data frame with the predictors and, for models fit
+with a formula, the outcome. It is needed when the training set can no
+longer be found from the model call, such as for models that were fit
+inside of a function. Without the outcome, the party object only has the
+node assignments.}
 
 \item{...}{Not currently used.}
+
+\item{trial}{The zero-based equivalent of \code{tree}, as used by \pkg{C50}. It
+is here so that \code{\link[C50:plot.C5.0]{C50::plot.C5.0()}} works when \pkg{lorax} is loaded; use
+\code{tree} otherwise.}
 }
 \value{
 A \code{party} object from the \pkg{partykit} package.
@@ -27,68 +33,19 @@ Convert a single tree from a C5.0 decision tree or boosted model to a party
 object for use with partykit visualization and analysis tools.
 }
 \details{
-\subsection{C5.0 tree storage format}{
+The conversion is done by the \code{as.party()} method in the \pkg{C50} package
+(version 1.0.1.9000 or later), which reads the tree from the saved model. This
+method only changes the interface so that it matches the other \code{as.party()}
+methods in \pkg{lorax}: trees are selected with the one-based \code{tree}
+argument, and a value that is larger than the number of boosting trials
+gives a warning.
 
-The \pkg{C50} package stores trees in a custom text format in \code{obj$tree}. This
-format uses indented lines with key-value pairs:
-\itemize{
-\item \code{type="2"}: Internal node with split
-\item \code{type="0"}: Terminal/leaf node
-\item \code{att="VariableName"}: Attribute/variable to split on
-\item \code{forks="n"}: Number of branches (2+ for numeric, can be 4+ for categorical)
-\item \code{cut="threshold"}: Numeric threshold for split
-\item \code{class="ClassName"}: Predicted class
-\item \code{freq="n1,n2,n3"}: Frequency of each class at node
-}
-}
-
-\subsection{Boosting and trials}{
-\itemize{
-\item Single tree models (\code{trials = 1}): Only \code{tree = 1} is valid
-\item Boosted models (\code{trials > 1}): Multiple sequential trees available
-\item The \code{tree} parameter maps to trial/iteration number
-\item Each boosting trial produces one tree
-}
-}
-
-\subsection{Tree structure}{
-\itemize{
-\item Trees stored as sequential lines in pre-order (parent, then children)
-\item No indentation used - hierarchy determined by fork counts
-\item Numeric ternary splits: <= threshold, missing, > threshold
-\item Categorical multiway splits: one branch per level group
-}
-}
-
-\subsection{Split encoding}{
-\itemize{
-\item Numeric splits: typically binary (<=, >) or ternary (<=, missing, >)
-\item Ternary numeric splits are simplified to binary by omitting the missing
-branch
-\item Categorical splits: can have 2+ branches, one for each level group
-\item Multiway categorical splits are preserved in the party object
-}
-}
-
-\subsection{Variable names}{
-\itemize{
-\item \code{obj$predictors} contains ordered list of predictor variable names
-\item \code{att} attribute in tree text references these by name
-\item Map to 1-based indices for \pkg{partykit}
-}
-}
-
-\subsection{Important limitations}{
-\itemize{
-\item \pkg{C50}'s text format is complex and may vary by version
-\item Ternary numeric splits simplified to binary (missing value branch omitted)
-\item Rule-based models (\code{obj$rules != ""}) not supported
-\item Some terminal nodes may have n=0 (empty branches where no observations fall)
-}
-}
+C5.0 trees have branches for "not applicable" values, which data from R
+never have. These are not in the party object. Rule-based models cannot be
+converted.
 }
 \examples{
-if (rlang::is_installed(c("C50", "palmerpenguins"))) {
+if (rlang::is_installed(c("C50 (>= 1.0.1.9000)", "palmerpenguins"))) {
   data(penguins, package = "palmerpenguins")
   penguins <- na.omit(penguins)
 

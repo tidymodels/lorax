@@ -125,12 +125,21 @@ test_that("as.party.bagger() works with bagged CART regression", {
 })
 
 test_that("as.party.bagger() works with bagged C5.0", {
+  skip_if_not_installed("C50", "1.0.1.9000")
   data <- get_factor_data()
   fit <- fit_bagger(y ~ ., data, "C5.0")
 
   res <- as.party(fit, tree = 3L, data = data)
-  expect_s3_class(res, "party")
-  expect_identical(nrow(res$data), nrow(data))
+  expect_s3_class(res, "constparty")
+  expect_named(res$fitted, c("(fitted)", "(response)"))
+  expect_identical(nrow(res$fitted), nrow(data))
+
+  expect_identical(res$fitted[["(response)"]], data$y)
+
+  # Without the outcome, only the node assignments are available
+  no_outcome <- as.party(fit, tree = 3L, data = data[, names(data) != "y"])
+  expect_named(no_outcome$fitted, "(fitted)")
+  expect_identical(no_outcome$node, res$node)
 })
 
 test_that("as.party.bagger() validates its arguments", {

@@ -31,7 +31,7 @@ Imports:
 Suggests:
     aorsf,
     baguette,
-    C50,
+    C50 (>= 1.0.1.9000),
     Cubist,
     dbarts,
     grf,
@@ -50,6 +50,8 @@ Suggests:
     withr,
     workflows,
     xgboost
+Remotes:
+    topepo/C5.0
 Config/roxygen2/version: 8.1.0
 Config/Needs/website: tidyverse/tidytemplate, ranger, palmerpenguins, tidyr
 Config/testthat/edition: 3
