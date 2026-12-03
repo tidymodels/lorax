@@ -51,7 +51,7 @@ Suggests:
     workflows,
     xgboost
 Remotes:
-    topepo/C5.0
+    C50=topepo/C5.0
 Config/Needs/website: tidyverse/tidytemplate, ranger, palmerpenguins,
     tidyr
 Config/roxygen2/version: 8.1.0
