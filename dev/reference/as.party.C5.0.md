@@ -7,7 +7,7 @@ party object for use with partykit visualization and analysis tools.
 
 ``` r
 # S3 method for class 'C5.0'
-as.party(obj, tree = 1L, data = NULL, ...)
+as.party(obj, tree = 1L, data = NULL, ..., trial = NULL)
 ```
 
 ## Arguments
@@ -24,13 +24,22 @@ as.party(obj, tree = 1L, data = NULL, ...)
 
 - data:
 
-  Data.frame containing the training data, including both predictors and
-  response variable. Required for proper party object creation with
-  fitted values and node summaries.
+  An optional data frame with the predictors and, for models fit with a
+  formula, the outcome. It is needed when the training set can no longer
+  be found from the model call, such as for models that were fit inside
+  of a function. Without the outcome, the party object only has the node
+  assignments.
 
 - ...:
 
   Not currently used.
+
+- trial:
+
+  The zero-based equivalent of `tree`, as used by C50. It is here so
+  that
+  [`C50::plot.C5.0()`](https://topepo.github.io/C5.0/reference/plot.C5.0.html)
+  works when lorax is loaded; use `tree` otherwise.
 
 ## Value
 
@@ -38,82 +47,24 @@ A `party` object from the partykit package.
 
 ## Details
 
-### C5.0 tree storage format
+The conversion is done by the
+[`as.party()`](https://rdrr.io/pkg/partykit/man/party-coercion.html)
+method in the C50 package (version 1.0.1.9000 or later), which reads the
+tree from the saved model. This method only changes the interface so
+that it matches the other
+[`as.party()`](https://rdrr.io/pkg/partykit/man/party-coercion.html)
+methods in lorax: trees are selected with the one-based `tree` argument,
+and a value that is larger than the number of boosting trials gives a
+warning.
 
-The C50 package stores trees in a custom text format in `obj$tree`. This
-format uses indented lines with key-value pairs:
-
-- `type="2"`: Internal node with split
-
-- `type="0"`: Terminal/leaf node
-
-- `att="VariableName"`: Attribute/variable to split on
-
-- `forks="n"`: Number of branches (2+ for numeric, can be 4+ for
-  categorical)
-
-- `cut="threshold"`: Numeric threshold for split
-
-- `class="ClassName"`: Predicted class
-
-- `freq="n1,n2,n3"`: Frequency of each class at node
-
-### Boosting and trials
-
-- Single tree models (`trials = 1`): Only `tree = 1` is valid
-
-- Boosted models (`trials > 1`): Multiple sequential trees available
-
-- The `tree` parameter maps to trial/iteration number
-
-- Each boosting trial produces one tree
-
-### Tree structure
-
-- Trees stored as sequential lines in pre-order (parent, then children)
-
-- No indentation used - hierarchy determined by fork counts
-
-- Numeric ternary splits: \<= threshold, missing, \> threshold
-
-- Categorical multiway splits: one branch per level group
-
-### Split encoding
-
-- Numeric splits: typically binary (\<=, \>) or ternary (\<=, missing,
-  \>)
-
-- Ternary numeric splits are simplified to binary by omitting the
-  missing branch
-
-- Categorical splits: can have 2+ branches, one for each level group
-
-- Multiway categorical splits are preserved in the party object
-
-### Variable names
-
-- `obj$predictors` contains ordered list of predictor variable names
-
-- `att` attribute in tree text references these by name
-
-- Map to 1-based indices for partykit
-
-### Important limitations
-
-- C50's text format is complex and may vary by version
-
-- Ternary numeric splits simplified to binary (missing value branch
-  omitted)
-
-- Rule-based models (`obj$rules != ""`) not supported
-
-- Some terminal nodes may have n=0 (empty branches where no observations
-  fall)
+C5.0 trees have branches for "not applicable" values, which data from R
+never have. These are not in the party object. Rule-based models cannot
+be converted.
 
 ## Examples
 
 ``` r
-if (rlang::is_installed(c("C50", "palmerpenguins"))) {
+if (rlang::is_installed(c("C50 (>= 1.0.1.9000)", "palmerpenguins"))) {
   data(penguins, package = "palmerpenguins")
   penguins <- na.omit(penguins)
 
@@ -139,14 +90,22 @@ if (rlang::is_installed(c("C50", "palmerpenguins"))) {
 #> 
 #> Fitted party:
 #> [1] root
-#> |   [2] flipper_length_mm < 206: Adelie (n = 208, err = 30.8%)
-#> |   [3] flipper_length_mm >= 206
-#> |   |   [4] island in Biscoe: Gentoo (n = 118, err = 0.0%)
-#> |   |   [5] island in Dream, Torgersen
-#> |   |   |   [6] bill_length_mm < 46.5: Adelie (n = 2, err = 0.0%)
-#> |   |   |   [7] bill_length_mm >= 46.5: Chinstrap (n = 5, err = 0.0%)
+#> |   [2] flipper_length_mm <= 206
+#> |   |   [3] bill_length_mm <= 43.3
+#> |   |   |   [4] bill_length_mm <= 42.3: Adelie (n = 134, err = 0.7%)
+#> |   |   |   [5] bill_length_mm > 42.3
+#> |   |   |   |   [6] sex in female: Chinstrap (n = 4, err = 0.0%)
+#> |   |   |   |   [7] sex in male: Adelie (n = 7, err = 0.0%)
+#> |   |   [8] bill_length_mm > 43.3
+#> |   |   |   [9] island in Biscoe, Torgersen: Adelie (n = 4, err = 25.0%)
+#> |   |   |   [10] island in Dream: Chinstrap (n = 59, err = 1.7%)
+#> |   [11] flipper_length_mm > 206
+#> |   |   [12] island in Biscoe: Gentoo (n = 118, err = 0.0%)
+#> |   |   [13] island in Dream, Torgersen
+#> |   |   |   [14] bill_length_mm <= 46.5: Adelie (n = 2, err = 0.0%)
+#> |   |   |   [15] bill_length_mm > 46.5: Chinstrap (n = 5, err = 0.0%)
 #> 
-#> Number of inner nodes:    3
-#> Number of terminal nodes: 4
+#> Number of inner nodes:    7
+#> Number of terminal nodes: 8
 
 ```

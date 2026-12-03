@@ -7,6 +7,18 @@
   previously, trials after the first had none. Predictors that are only
   used in categorical splits are also included.
 
+- [`as.party()`](https://rdrr.io/pkg/partykit/man/party-coercion.html)
+  for C5.0 models now uses the conversion in the C50 package, which
+  reads the tree from the saved model; the development version of C50
+  (1.0.1.9000 or later) is required. The previous conversion in lorax
+  could return trees with missing branches. The `data` argument is now
+  optional and is only needed when the training set cannot be found from
+  the model call. The `tree` argument still counts from one; the new
+  `trial` argument is C50’s zero-based equivalent, so that
+  [`plot()`](https://rdrr.io/r/graphics/plot.default.html) for C5.0
+  models works when lorax is loaded. For bagged C5.0 trees, the outcome
+  is taken from `data`.
+
 - [`extract_rules()`](https://lorax.tidymodels.org/dev/reference/extract_rules.md)
   and
   [`active_predictors()`](https://lorax.tidymodels.org/dev/reference/active_predictors.md)

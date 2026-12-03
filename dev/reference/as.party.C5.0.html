@@ -42,7 +42,7 @@ object for use with partykit visualization and analysis tools.</p>
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="co"># S3 method for class 'C5.0'</span></span>
-<span><span class="fu"><a href="https://rdrr.io/pkg/partykit/man/party-coercion.html" class="external-link">as.party</a></span><span class="op">(</span><span class="va">obj</span>, tree <span class="op">=</span> <span class="fl">1L</span>, data <span class="op">=</span> <span class="cn">NULL</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rdrr.io/pkg/partykit/man/party-coercion.html" class="external-link">as.party</a></span><span class="op">(</span><span class="va">obj</span>, tree <span class="op">=</span> <span class="fl">1L</span>, data <span class="op">=</span> <span class="cn">NULL</span>, <span class="va">...</span>, trial <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -60,13 +60,21 @@ with <code>trials &gt; 1</code>, this selects which boosting iteration to extrac
 
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
-<dd><p>Data.frame containing the training data, including both predictors
-and response variable. Required for proper party object creation with fitted
-values and node summaries.</p></dd>
+<dd><p>An optional data frame with the predictors and, for models fit
+with a formula, the outcome. It is needed when the training set can no
+longer be found from the model call, such as for models that were fit
+inside of a function. Without the outcome, the party object only has the
+node assignments.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
 <dd><p>Not currently used.</p></dd>
+
+
+<dt id="arg-trial">trial<a class="anchor" aria-label="anchor" href="#arg-trial"></a></dt>
+<dd><p>The zero-based equivalent of <code>tree</code>, as used by <span class="pkg">C50</span>. It
+is here so that <code><a href="https://topepo.github.io/C5.0/reference/plot.C5.0.html" class="external-link">C50::plot.C5.0()</a></code> works when <span class="pkg">lorax</span> is loaded; use
+<code>tree</code> otherwise.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -75,71 +83,20 @@ values and node summaries.</p></dd>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-
-<div class="section">
-<h3 id="c-tree-storage-format">C5.0 tree storage format<a class="anchor" aria-label="anchor" href="#c-tree-storage-format"></a></h3>
-
-
-<p>The <span class="pkg">C50</span> package stores trees in a custom text format in <code>obj$tree</code>. This
-format uses indented lines with key-value pairs:</p><ul><li><p><code>type="2"</code>: Internal node with split</p></li>
-<li><p><code>type="0"</code>: Terminal/leaf node</p></li>
-<li><p><code>att="VariableName"</code>: Attribute/variable to split on</p></li>
-<li><p><code>forks="n"</code>: Number of branches (2+ for numeric, can be 4+ for categorical)</p></li>
-<li><p><code>cut="threshold"</code>: Numeric threshold for split</p></li>
-<li><p><code>class="ClassName"</code>: Predicted class</p></li>
-<li><p><code>freq="n1,n2,n3"</code>: Frequency of each class at node</p></li>
-</ul></div>
-
-<div class="section">
-<h3 id="boosting-and-trials">Boosting and trials<a class="anchor" aria-label="anchor" href="#boosting-and-trials"></a></h3>
-
-<ul><li><p>Single tree models (<code>trials = 1</code>): Only <code>tree = 1</code> is valid</p></li>
-<li><p>Boosted models (<code>trials &gt; 1</code>): Multiple sequential trees available</p></li>
-<li><p>The <code>tree</code> parameter maps to trial/iteration number</p></li>
-<li><p>Each boosting trial produces one tree</p></li>
-</ul></div>
-
-<div class="section">
-<h3 id="tree-structure">Tree structure<a class="anchor" aria-label="anchor" href="#tree-structure"></a></h3>
-
-<ul><li><p>Trees stored as sequential lines in pre-order (parent, then children)</p></li>
-<li><p>No indentation used - hierarchy determined by fork counts</p></li>
-<li><p>Numeric ternary splits: &lt;= threshold, missing, &gt; threshold</p></li>
-<li><p>Categorical multiway splits: one branch per level group</p></li>
-</ul></div>
-
-<div class="section">
-<h3 id="split-encoding">Split encoding<a class="anchor" aria-label="anchor" href="#split-encoding"></a></h3>
-
-<ul><li><p>Numeric splits: typically binary (&lt;=, &gt;) or ternary (&lt;=, missing, &gt;)</p></li>
-<li><p>Ternary numeric splits are simplified to binary by omitting the missing
-branch</p></li>
-<li><p>Categorical splits: can have 2+ branches, one for each level group</p></li>
-<li><p>Multiway categorical splits are preserved in the party object</p></li>
-</ul></div>
-
-<div class="section">
-<h3 id="variable-names">Variable names<a class="anchor" aria-label="anchor" href="#variable-names"></a></h3>
-
-<ul><li><p><code>obj$predictors</code> contains ordered list of predictor variable names</p></li>
-<li><p><code>att</code> attribute in tree text references these by name</p></li>
-<li><p>Map to 1-based indices for <span class="pkg">partykit</span></p></li>
-</ul></div>
-
-<div class="section">
-<h3 id="important-limitations">Important limitations<a class="anchor" aria-label="anchor" href="#important-limitations"></a></h3>
-
-<ul><li><p><span class="pkg">C50</span>'s text format is complex and may vary by version</p></li>
-<li><p>Ternary numeric splits simplified to binary (missing value branch omitted)</p></li>
-<li><p>Rule-based models (<code>obj$rules != ""</code>) not supported</p></li>
-<li><p>Some terminal nodes may have n=0 (empty branches where no observations fall)</p></li>
-</ul></div>
-
+    <p>The conversion is done by the <code><a href="https://rdrr.io/pkg/partykit/man/party-coercion.html" class="external-link">as.party()</a></code> method in the <span class="pkg">C50</span> package
+(version 1.0.1.9000 or later), which reads the tree from the saved model. This
+method only changes the interface so that it matches the other <code><a href="https://rdrr.io/pkg/partykit/man/party-coercion.html" class="external-link">as.party()</a></code>
+methods in <span class="pkg">lorax</span>: trees are selected with the one-based <code>tree</code>
+argument, and a value that is larger than the number of boosting trials
+gives a warning.</p>
+<p>C5.0 trees have branches for "not applicable" values, which data from R
+never have. These are not in the party object. Rule-based models cannot be
+converted.</p>
     </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="fu">rlang</span><span class="fu">::</span><span class="fu"><a href="https://rlang.r-lib.org/reference/is_installed.html" class="external-link">is_installed</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"C50"</span>, <span class="st">"palmerpenguins"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="fu">rlang</span><span class="fu">::</span><span class="fu"><a href="https://rlang.r-lib.org/reference/is_installed.html" class="external-link">is_installed</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"C50 (&gt;= 1.0.1.9000)"</span>, <span class="st">"palmerpenguins"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="va">penguins</span>, package <span class="op">=</span> <span class="st">"palmerpenguins"</span><span class="op">)</span></span></span>
 <span class="r-in"><span>  <span class="va">penguins</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/na.fail.html" class="external-link">na.omit</a></span><span class="op">(</span><span class="va">penguins</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
@@ -165,15 +122,23 @@ branch</p></li>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fitted party:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] root</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> |   [2] flipper_length_mm &lt; 206: Adelie (n = 208, err = 30.8%)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> |   [3] flipper_length_mm &gt;= 206</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   [4] island in Biscoe: Gentoo (n = 118, err = 0.0%)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   [5] island in Dream, Torgersen</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   |   [6] bill_length_mm &lt; 46.5: Adelie (n = 2, err = 0.0%)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   |   [7] bill_length_mm &gt;= 46.5: Chinstrap (n = 5, err = 0.0%)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> |   [2] flipper_length_mm &lt;= 206</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   [3] bill_length_mm &lt;= 43.3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   |   [4] bill_length_mm &lt;= 42.3: Adelie (n = 134, err = 0.7%)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   |   [5] bill_length_mm &gt; 42.3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   |   |   [6] sex in female: Chinstrap (n = 4, err = 0.0%)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   |   |   [7] sex in male: Adelie (n = 7, err = 0.0%)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   [8] bill_length_mm &gt; 43.3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   |   [9] island in Biscoe, Torgersen: Adelie (n = 4, err = 25.0%)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   |   [10] island in Dream: Chinstrap (n = 59, err = 1.7%)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> |   [11] flipper_length_mm &gt; 206</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   [12] island in Biscoe: Gentoo (n = 118, err = 0.0%)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   [13] island in Dream, Torgersen</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   |   [14] bill_length_mm &lt;= 46.5: Adelie (n = 2, err = 0.0%)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> |   |   |   [15] bill_length_mm &gt; 46.5: Chinstrap (n = 5, err = 0.0%)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Number of inner nodes:    3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Number of terminal nodes: 4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Number of inner nodes:    7</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Number of terminal nodes: 8</span>
 <span class="r-plt img"><img src="as.party.C5.0-1.png" alt="" width="768" height="552"></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
