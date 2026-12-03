@@ -132,10 +132,10 @@ party_tree
 #> 
 #> Fitted party:
 #> [1] root
-#> |   [2] cyl < 5: 26.664 (n = 11, err = 203.4)
-#> |   [3] cyl >= 5
-#> |   |   [4] cyl < 7: 19.743 (n = 7, err = 12.7)
-#> |   |   [5] cyl >= 7: 15.100 (n = 14, err = 85.2)
+#> |   [2] cyl <= 5: 26.664 (n = 11, err = 203.4)
+#> |   [3] cyl > 5
+#> |   |   [4] cyl <= 7: 19.743 (n = 7, err = 12.7)
+#> |   |   [5] cyl > 7: 15.100 (n = 14, err = 85.2)
 #> 
 #> Number of inner nodes:    2
 #> Number of terminal nodes: 3
