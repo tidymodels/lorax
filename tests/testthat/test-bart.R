@@ -769,3 +769,61 @@ test_that("extract_rules.bart() handles several trees in one call", {
   expect_equal(as.data.frame(all_rules), as.data.frame(one_at_a_time))
   expect_equal(unique(all_rules$tree), 1:3)
 })
+
+test_that("as.party and extract_rules match bart at split boundaries", {
+  skip_if_not_installed("dbarts")
+
+  set.seed(40718)
+  n <- 200
+  x <- data.frame(
+    x1 = as.numeric(sample(1:10, n, replace = TRUE)),
+    x2 = as.numeric(sample(1:10, n, replace = TRUE))
+  )
+  y <- 2 * (x$x1 > 4) + (x$x2 > 6) + rnorm(n, sd = 0.2)
+
+  # With one tree and one posterior sample, rows with the same prediction are
+  # in the same terminal node
+  fit <- suppressWarnings(dbarts::bart(
+    x.train = x,
+    y.train = y,
+    keeptrees = TRUE,
+    verbose = FALSE,
+    ntree = 1,
+    nskip = 200,
+    ndpost = 1,
+    nchain = 1,
+    nthread = 1
+  ))
+  rules <- extract_rules(fit, tree = 1L, chain = 1L)
+  skip_if(nrow(rules) < 2)
+
+  # A grid with rows that are exactly on each split point
+  tree_df <- fit$fit$getTrees()
+  probe <- expand.grid(
+    x1 = c(1:10, tree_df$value[tree_df$var == 1]),
+    x2 = c(1:10, tree_df$value[tree_df$var == 2])
+  )
+  predicted <- round(as.vector(predict(fit, as.matrix(probe))), 6)
+
+  p <- as.party(fit, tree = 1L, chain = 1L, data = cbind(probe, y = predicted))
+  node <- p$fitted[["(fitted)"]]
+  expect_identical(
+    unname(node),
+    unname(as.integer(predict(p, newdata = probe, type = "node")))
+  )
+  expect_all_equal(
+    as.vector(tapply(predicted, node, \(x) length(unique(x)))),
+    1L
+  )
+
+  matches <- vapply(
+    rules$rules,
+    \(rule) as.integer(eval(rule, probe)),
+    integer(nrow(probe))
+  )
+  expect_all_equal(rowSums(matches), 1)
+  expect_all_equal(
+    as.vector(tapply(predicted, max.col(matches), \(x) length(unique(x)))),
+    1L
+  )
+})

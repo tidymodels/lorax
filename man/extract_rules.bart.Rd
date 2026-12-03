@@ -48,8 +48,8 @@ The BART model must be fitted with \code{keeptrees = TRUE} to enable tree
 extraction. This function uses 1-based indexing for the \code{tree} parameter
 and output \code{id} column (R convention).
 
-Split conditions in BART follow the pattern: left child when feature <
-threshold, right child when feature >= threshold. Rules are combinations
+Split conditions in BART follow the pattern: left child when feature <=
+threshold, right child when feature > threshold. Rules are combinations
 of these conditions using AND logic.
 }
 \examples{

@@ -26,8 +26,8 @@
 #' extraction. This function uses 1-based indexing for the `tree` parameter
 #' and output `id` column (R convention).
 #'
-#' Split conditions in BART follow the pattern: left child when feature <
-#' threshold, right child when feature >= threshold. Rules are combinations
+#' Split conditions in BART follow the pattern: left child when feature <=
+#' threshold, right child when feature > threshold. Rules are combinations
 #' of these conditions using AND logic.
 #'
 #' @examples
@@ -173,8 +173,8 @@ bart_tree_rules <- function(tree_df, var_names) {
       return(invisible(NULL))
     }
 
-    # BART convention: left child when feature < threshold
-    for (operator in c("<", ">=")) {
+    # BART convention: left child when feature <= threshold
+    for (operator in c("<=", ">")) {
       expr <- rect_split_to_expr(list(
         column = var_names[tree_df$var[row]],
         value = tree_df$value[row],
@@ -249,9 +249,9 @@ bart_tree_rules <- function(tree_df, var_names) {
 #'
 #' ## Split encoding
 #'
-#' - Left child: feature < threshold
-#' - Right child: feature >= threshold
-#' - partykit split created with `right = FALSE` (left-closed intervals)
+#' - Left child: feature <= threshold
+#' - Right child: feature > threshold
+#' - partykit split created with `right = TRUE` (right-closed intervals)
 #'
 #' ## Variable names
 #'
@@ -596,8 +596,8 @@ bart_build_partynode_df <- function(tree_df, start_row, var_names) {
   }
 
   # Create split object
-  # BART: left child when feature < threshold
-  split <- build_partysplit(var_idx, value, right = FALSE)
+  # BART: left child when feature <= threshold
+  split <- build_partysplit(var_idx, value, right = TRUE)
 
   # Recursively build left subtree (immediately after current node)
   left_result <- bart_build_partynode_df(
