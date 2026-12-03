@@ -699,6 +699,14 @@ test_that("c5_field() and c5_elts() parse all lines at once", {
   expect_equal(c5_elts(lines), list(NULL, NULL, list(c("u", "v,w"), "z")))
 })
 
+test_that("c5_field() and c5_elts() handle escaped characters", {
+  line <- 'type="3" att="a \\"b\\" \\\\" forks="2" elts="u","v \\"q\\"" elts="z\\\\"'
+
+  expect_equal(c5_field(line, "att"), 'a "b" \\')
+  expect_equal(c5_field(line, "forks"), "2")
+  expect_equal(c5_elts(line), list(list(c("u", 'v "q"'), "z\\")))
+})
+
 test_that("c5_parse_tree_text() assigns nodes to trees", {
   tree_text <- 'id="See5/C5.0 2.07 GPL Edition 2024-01-01"
 entries="2"
@@ -732,13 +740,11 @@ type="0" class="b" freq="0,4"'
   nodes <- c5_parse_tree_text(tree_text)
   rules <- c5_tree_rules(nodes, seq_along(nodes$tree), list(g = c("p", "q")))
 
+  # The "not applicable" branches do not get rules
   expect_equal(
     rules,
     list(
-      quote(is.na(x)),
       quote(x <= 2.45),
-      quote(x > 2.45 & is.na(f)),
-      quote(x > 2.45 & f %in% c("u", "v") & is.na(g)),
       quote(x > 2.45 & f %in% c("u", "v") & g == "p"),
       quote(x > 2.45 & f %in% c("u", "v") & g == "q"),
       quote(x > 2.45 & f == "w")
@@ -747,9 +753,63 @@ type="0" class="b" freq="0,4"'
 
   no_levels <- c5_tree_rules(nodes, seq_along(nodes$tree))
   expect_equal(
-    no_levels[[5]],
+    no_levels[[2]],
     quote(x > 2.45 & f %in% c("u", "v") & g == "branch2")
   )
+})
+
+test_that("c5_tree_rules() skips everything below a not applicable branch", {
+  tree_text <- 'type="2" class="a" freq="6,4" att="x" forks="3" cut="2.45"
+type="2" class="a" att="z" forks="2" cut="1"
+type="0" class="a"
+type="0" class="a"
+type="0" class="a" freq="5,0"
+type="0" class="b" freq="1,4"'
+
+  nodes <- c5_parse_tree_text(tree_text)
+  expect_equal(
+    c5_tree_rules(nodes, seq_along(nodes$tree)),
+    list(quote(x <= 2.45), quote(x > 2.45))
+  )
+})
+
+test_that("c5_tree_rules() keeps a factor level named N/A", {
+  tree_text <- 'type="3" class="a" freq="6,4" att="f" forks="3" elts="N/A" elts="N/A" elts="u","v"
+type="0" class="a"
+type="0" class="a" freq="5,0"
+type="0" class="b" freq="1,4"
+type="3" class="a" freq="6,4" att="f" forks="2" elts="N/A" elts="u","v"
+type="0" class="a" freq="5,0"
+type="0" class="b" freq="1,4"'
+
+  nodes <- c5_parse_tree_text(tree_text)
+  lvls <- list(f = c("N/A", "u", "v"))
+  expected <- list(quote(f == "N/A"), quote(f %in% c("u", "v")))
+
+  expect_equal(c5_tree_rules(nodes, which(nodes$tree == 1L), lvls), expected)
+  expect_equal(c5_tree_rules(nodes, which(nodes$tree == 2L), lvls), expected)
+  expect_equal(
+    c5_tree_rules(nodes, which(nodes$tree == 2L), list(f = c("u", "v"))),
+    expected[2]
+  )
+})
+
+test_that("c5_predictor_levels() uses the levels saved with the model", {
+  spec <- list(
+    names = c("x", "f"),
+    discrete = c(FALSE, TRUE),
+    levels = list(NULL, c("u", "v"))
+  )
+
+  expect_equal(
+    c5_predictor_levels(list(spec = spec, xlevels = list(f = "old"))),
+    list(f = c("u", "v"))
+  )
+  expect_equal(
+    c5_predictor_levels(list(xlevels = list(f = "old"))),
+    list(f = "old")
+  )
+  expect_null(c5_predictor_levels(list()))
 })
 
 test_that("c5_tree_rules() handles a tree without splits", {
@@ -809,6 +869,36 @@ test_that("extract_rules.C5.0() uses the tree for each boosting trial", {
   )
   for (i in seq_len(n_trials)) {
     expect_all_equal(rowSums(matches[, rules$tree == i, drop = FALSE]), 1)
+  }
+})
+
+test_that("extract_rules.C5.0() only has rules that samples can match", {
+  skip_if_not_installed("C50")
+
+  wa_trees <- get_wa_trees_data()[1:500, ]
+  wa_trees$county <- factor(wa_trees$county)
+  levels(wa_trees$county)[1:3] <- c("N/A", "a \"b\" \\", "c,d")
+  predictors <- wa_trees[, c("elevation", "county", "roughness")]
+
+  for (subset in c(TRUE, FALSE)) {
+    # No formula, so the levels come from the model specification
+    c5_fit <- C50::C5.0(
+      x = predictors,
+      y = wa_trees$class,
+      control = C50::C5.0Control(subset = subset)
+    )
+    skip_if(is.null(c5_fit$spec))
+
+    rules <- extract_rules(c5_fit)
+    expect_false(any(c("is.na", "branch2") %in% all.names(rules$rules)))
+
+    matches <- vapply(
+      rules$rules,
+      \(rule) as.integer(eval(rule, predictors)),
+      integer(nrow(predictors))
+    )
+    expect_all_equal(rowSums(matches), 1)
+    expect_all_true(colSums(matches) > 0)
   }
 })
 

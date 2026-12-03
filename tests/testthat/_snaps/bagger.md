@@ -54,52 +54,35 @@
       res$rules[res$tree == 3]
     Output
       [[1]]
-      is.na(bill_depth_mm)
-      
-      [[2]]
       bill_depth_mm <= 16.4 & island == "Biscoe"
       
-      [[3]]
+      [[2]]
       bill_depth_mm <= 16.4 & island == "Dream"
       
-      [[4]]
+      [[3]]
       bill_depth_mm <= 16.4 & island == "Torgersen"
       
-      [[5]]
-      bill_depth_mm > 16.4 & is.na(bill_length_mm)
-      
-      [[6]]
-      bill_depth_mm > 16.4 & bill_length_mm <= 44.5 & is.na(bill_depth_mm)
-      
-      [[7]]
-      bill_depth_mm > 16.4 & bill_length_mm <= 44.5 & bill_depth_mm <= 
-          16.700001 & is.na(bill_length_mm)
-      
-      [[8]]
+      [[4]]
       bill_depth_mm > 16.4 & bill_length_mm <= 44.5 & bill_depth_mm <= 
           16.700001 & bill_length_mm <= 40.200001
       
-      [[9]]
+      [[5]]
       bill_depth_mm > 16.4 & bill_length_mm <= 44.5 & bill_depth_mm <= 
           16.700001 & bill_length_mm > 40.200001
       
-      [[10]]
+      [[6]]
       bill_depth_mm > 16.4 & bill_length_mm <= 44.5 & bill_depth_mm > 
           16.700001
       
-      [[11]]
-      bill_depth_mm > 16.4 & bill_length_mm > 44.5 & island == "Biscoe" & 
-          is.na(bill_depth_mm)
-      
-      [[12]]
+      [[7]]
       bill_depth_mm > 16.4 & bill_length_mm > 44.5 & island == "Biscoe" & 
           bill_depth_mm <= 18.799999
       
-      [[13]]
+      [[8]]
       bill_depth_mm > 16.4 & bill_length_mm > 44.5 & island == "Biscoe" & 
           bill_depth_mm > 18.799999
       
-      [[14]]
+      [[9]]
       bill_depth_mm > 16.4 & bill_length_mm > 44.5 & island %in% c("Dream", 
           "Torgersen")
       
