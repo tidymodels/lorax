@@ -4,7 +4,9 @@
 
 * `extract_rules()` and `active_predictors()` for C5.0 models are much faster, especially for large boosted models. The model text is now parsed once, for all lines at the same time, instead of once per line and per trial.
 
-* `extract_rules()` for tree-based C5.0 models now returns the rules for each requested boosting trial; previously, the rules for the first trial were returned for every trial. Categorical splits now use the factor levels for each branch, a missing value branch uses `is.na()`, and levels that contain commas are kept intact (also for rule-based models).
+* `extract_rules()` for tree-based C5.0 models now returns the rules for each requested boosting trial; previously, the rules for the first trial were returned for every trial. Categorical splits now use the factor levels for each branch, and levels that contain commas are kept intact (also for rule-based models).
+
+* `extract_rules()` for tree-based C5.0 models no longer returns rules with `is.na()`. These were for C5.0's "not applicable" branches, which C5.0 does not use for missing values: a sample with a missing value is sent down the other branches of the split and the results are combined, so these rules assigned such samples to a terminal node that the model does not use for them. Also, models fit without a formula now have the factor levels in their rules (and not placeholders such as `"branch2"`) when they were fit with C50 1.0.0 or later, and predictor names and factor levels that contain quotes or backslashes are now read correctly (also for rule-based models and `active_predictors()`).
 
 # lorax 0.3.0
 

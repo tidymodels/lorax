@@ -664,13 +664,21 @@ c5_parse_tree_at_index <- function(
 # pulled from all of the lines with one regular expression instead of parsing
 # line by line.
 
+# A quoted value. C5.0 writes `"` and `\` inside of a value with a backslash
+# in front.
+c5_text_value <- '"((?:[^"\\\\]|\\\\.)*)"'
+
+c5_unescape <- function(x) {
+  gsub("\\\\(.)", "\\1", x, perl = TRUE)
+}
+
 # Value of `key="value"` for each line (NA when the key is absent)
 c5_field <- function(lines, key) {
-  pattern <- paste0('(?:^| )', key, '="([^"]*)"')
+  pattern <- paste0("(?:^| )", key, "=", c5_text_value)
   m <- regexpr(pattern, lines, perl = TRUE)
   start <- attr(m, "capture.start")[, 1]
   stop <- start + attr(m, "capture.length")[, 1] - 1L
-  res <- substring(lines, start, stop)
+  res <- c5_unescape(substring(lines, start, stop))
   res[m < 0] <- NA_character_
   res
 }
@@ -686,12 +694,12 @@ c5_elts <- function(lines) {
   }
 
   elts_lines <- lines[has_elts]
-  m <- gregexpr('elts="[^"]*"(?:,"[^"]*")*', elts_lines, perl = TRUE)
+  group_pattern <- paste0("elts=", c5_text_value, "(?:,", c5_text_value, ")*")
+  m <- gregexpr(group_pattern, elts_lines, perl = TRUE)
   groups <- regmatches(elts_lines, m)
   flat <- unlist(groups)
-  # Drop the leading `elts="` and the trailing quote
-  values <- substring(flat, 7L, nchar(flat) - 1L)
-  values <- strsplit(values, '","', fixed = TRUE)
+  values <- regmatches(flat, gregexpr(c5_text_value, flat, perl = TRUE))
+  values <- lapply(values, \(x) c5_unescape(substring(x, 2L, nchar(x) - 1L)))
   line_id <- rep(seq_along(groups), lengths(groups))
   line_id <- factor(line_id, levels = seq_along(groups))
   res[has_elts] <- unname(split(values, line_id))
@@ -753,24 +761,43 @@ c5_and_all <- function(exprs) {
   Reduce(c5_and, exprs)
 }
 
+# Factor levels of the predictors, as a named list. Fits from C50 >= 1.0.0
+# store them for all predictors; before that, only the formula method did.
+c5_predictor_levels <- function(x) {
+  spec <- x$spec
+  if (is.null(spec)) {
+    return(x$xlevels)
+  }
+  lvls <- spec$levels
+  names(lvls) <- spec$names
+  lvls[spec$discrete]
+}
+
 # Expression for one branch of a split
+#
+# Splits have branches for C5.0's "not applicable" value: the first branch of
+# a threshold split with three branches and of a split with one branch per
+# level, and a first group of levels that is written as "N/A".
+# Data from R never have that value (missing values are sent down every
+# branch), so no sample can reach these branches.
 #
 # @param nodes Parsed nodes from c5_parse_tree_text()
 # @param row Index of the split node
 # @param branch Which branch (1-based)
 # @param xlevels Named list of factor levels (or NULL)
+#
+# @return An expression or, for a "not applicable" branch, NULL
 c5_branch_expr <- function(nodes, row, branch, xlevels) {
   att <- nodes$att[row]
   att_sym <- as.symbol(att)
   forks <- nodes$forks[row]
 
   if (nodes$type[row] == "2") {
-    # Threshold split; three-way splits have the missing value branch first
     if (forks == 3L) {
       branch <- branch - 1L
     }
     if (branch == 0L) {
-      return(call("is.na", att_sym))
+      return(NULL)
     }
     if (branch == 1L) {
       return(call("<=", att_sym, nodes$cut[row]))
@@ -778,33 +805,37 @@ c5_branch_expr <- function(nodes, row, branch, xlevels) {
     return(call(">", att_sym, nodes$cut[row]))
   }
 
+  lvls <- xlevels[[att]]
   groups <- nodes$elts[[row]]
   if (branch <= length(groups)) {
     # Subset split: one group of values per branch
     values <- groups[[branch]]
-  } else if (branch == 1L) {
-    # Discrete split: missing values, then one branch per factor level
-    values <- "N/A"
-  } else {
-    lvls <- xlevels[[att]]
-    if (length(lvls) == forks - 1L) {
-      values <- lvls[branch - 1L]
-    } else {
-      # The levels are only saved by the formula method
-      values <- paste0("branch", branch)
+    if (identical(values, "N/A")) {
+      # With an actual level of this name, the first of two such groups is
+      # the "not applicable" one
+      in_later_group <- branch == 1L && "N/A" %in% unlist(groups[-1])
+      if (!("N/A" %in% lvls) || in_later_group) {
+        return(NULL)
+      }
     }
+  } else if (branch == 1L) {
+    return(NULL)
+  } else if (length(lvls) == forks - 1L) {
+    # Discrete split: one branch per factor level
+    values <- lvls[branch - 1L]
+  } else {
+    # The levels are not saved by the x/y method before C50 1.0.0
+    values <- paste0("branch", branch)
   }
 
-  if (identical(values, "N/A")) {
-    return(call("is.na", att_sym))
-  }
   if (length(values) == 1L) {
     return(call("==", att_sym, values))
   }
   call("%in%", att_sym, as.call(c(list(quote(c)), as.list(values))))
 }
 
-# Rules (one per terminal node) for the nodes of a single tree
+# Rules (one per terminal node) for the nodes of a single tree. Terminal nodes
+# below a "not applicable" branch do not get a rule.
 #
 # @param nodes Parsed nodes from c5_parse_tree_text()
 # @param rows Indices of the nodes in the tree, in pre-order
@@ -819,17 +850,24 @@ c5_tree_rules <- function(nodes, rows, xlevels = NULL) {
   stack_row <- integer()
   stack_left <- integer()
   stack_path <- list()
+  stack_skip <- logical()
   depth <- 0L
 
   for (i in rows) {
     path <- NULL
+    skip <- FALSE
     if (depth > 0L) {
       parent <- stack_row[depth]
       branch <- nodes$forks[parent] - stack_left[depth] + 1L
-      path <- c5_and(
-        stack_path[[depth]],
-        c5_branch_expr(nodes, parent, branch, xlevels)
-      )
+      skip <- stack_skip[depth]
+      if (!skip) {
+        branch_expr <- c5_branch_expr(nodes, parent, branch, xlevels)
+        if (is.null(branch_expr)) {
+          skip <- TRUE
+        } else {
+          path <- c5_and(stack_path[[depth]], branch_expr)
+        }
+      }
       stack_left[depth] <- stack_left[depth] - 1L
       if (stack_left[depth] == 0L) {
         depth <- depth - 1L
@@ -837,16 +875,19 @@ c5_tree_rules <- function(nodes, rows, xlevels = NULL) {
     }
 
     if (nodes$forks[i] == 0L) {
-      num_rules <- num_rules + 1L
-      if (is.null(path)) {
-        path <- TRUE
+      if (!skip) {
+        num_rules <- num_rules + 1L
+        if (is.null(path)) {
+          path <- TRUE
+        }
+        rules[[num_rules]] <- path
       }
-      rules[[num_rules]] <- path
     } else {
       depth <- depth + 1L
       stack_row[depth] <- i
       stack_left[depth] <- nodes$forks[i]
       stack_path[depth] <- list(path)
+      stack_skip[depth] <- skip
     }
   }
 
@@ -975,10 +1016,11 @@ extract_rules.C5.0 <- function(x, tree = 1L, add_statistics = FALSE, ...) {
 
   # Tree-based model: Parse tree text directly without party conversion
   nodes <- c5_parse_tree_text(x$tree)
+  xlevels <- c5_predictor_levels(x)
 
   # Extract rules for each requested tree
   results <- lapply(tree, function(tree_num) {
-    rules <- c5_tree_rules(nodes, which(nodes$tree == tree_num), x$xlevels)
+    rules <- c5_tree_rules(nodes, which(nodes$tree == tree_num), xlevels)
     tibble::tibble(id = seq_along(rules), rules = rules, tree = tree_num)
   })
 
