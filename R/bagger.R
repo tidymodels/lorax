@@ -79,6 +79,42 @@ bagger_rpart_party <- function(
   partykit::as.party(member)
 }
 
+# Members are fit without a formula, so the C5.0 fit does not know the name of
+# the outcome and the party object only has the node assignments. The outcome
+# is added here so that the nodes have class frequencies and predictions.
+bagger_c5_party <- function(obj, member, data) {
+  res <- as.party(member, tree = 1L, data = data)
+
+  outcome <- bagger_c5_outcome(obj, data)
+  if (length(outcome) != 1) {
+    return(res)
+  }
+  res$fitted[["(response)"]] <- data[[outcome]]
+  res$data[[outcome]] <- data[[outcome]][0L]
+  class(res) <- union("constparty", class(res))
+  res
+}
+
+# baguette also uses the x/y interface for C5.0 and saves the outcome as
+# `.outcome`, so the outcome is the column in `data` that is not a predictor
+# and has the levels of the outcome.
+bagger_c5_outcome <- function(obj, data) {
+  ptypes <- obj$blueprint$ptypes
+  outcome <- names(ptypes$outcomes)
+  if (all(outcome %in% names(data))) {
+    return(outcome)
+  }
+
+  lvls <- levels(ptypes$outcomes[[1]])
+  candidates <- setdiff(names(data), names(ptypes$predictors))
+  has_levels <- vapply(
+    candidates,
+    \(col) is.factor(data[[col]]) && identical(levels(data[[col]]), lvls),
+    logical(1)
+  )
+  candidates[has_levels]
+}
+
 #' Convert a bagged tree to a party object
 #'
 #' Convert a single tree from a bagged model created by \pkg{baguette} (e.g.,
@@ -123,7 +159,7 @@ as.party.bagger <- function(obj, tree = 1L, data = NULL, ...) {
 
   member <- bagger_member(obj, tree)
   if (obj$base_model[1] == "C5.0") {
-    return(as.party(member, tree = 1L, data = data))
+    return(bagger_c5_party(obj, member, data))
   }
 
   outcome <- names(obj$blueprint$ptypes$outcomes)

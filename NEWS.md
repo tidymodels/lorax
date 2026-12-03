@@ -2,6 +2,8 @@
 
 * `active_predictors()` for C5.0 models now finds the predictors in every boosting trial; previously, trials after the first had none. Predictors that are only used in categorical splits are also included.
 
+* `as.party()` for C5.0 models now uses the conversion in the C50 package, which reads the tree from the saved model; the development version of C50 (1.0.1.9000 or later) is required. The previous conversion in lorax could return trees with missing branches. The `data` argument is now optional and is only needed when the training set cannot be found from the model call. The `tree` argument still counts from one; the new `trial` argument is C50's zero-based equivalent, so that `plot()` for C5.0 models works when lorax is loaded. For bagged C5.0 trees, the outcome is taken from `data`.
+
 * `extract_rules()` and `active_predictors()` for C5.0 models are much faster, especially for large boosted models. The model text is now parsed once, for all lines at the same time, instead of once per line and per trial.
 
 * `extract_rules()` for tree-based C5.0 models now returns the rules for each requested boosting trial; previously, the rules for the first trial were returned for every trial. Categorical splits now use the factor levels for each branch, and levels that contain commas are kept intact (also for rule-based models).
