@@ -2,7 +2,29 @@
 
 ## lorax (development version)
 
+- [`active_predictors()`](https://lorax.tidymodels.org/dev/reference/active_predictors.md)
+  for C5.0 models now finds the predictors in every boosting trial;
+  previously, trials after the first had none. Predictors that are only
+  used in categorical splits are also included.
+
+- [`extract_rules()`](https://lorax.tidymodels.org/dev/reference/extract_rules.md)
+  and
+  [`active_predictors()`](https://lorax.tidymodels.org/dev/reference/active_predictors.md)
+  for C5.0 models are much faster, especially for large boosted models.
+  The model text is now parsed once, for all lines at the same time,
+  instead of once per line and per trial.
+
+- [`extract_rules()`](https://lorax.tidymodels.org/dev/reference/extract_rules.md)
+  for tree-based C5.0 models now returns the rules for each requested
+  boosting trial; previously, the rules for the first trial were
+  returned for every trial. Categorical splits now use the factor levels
+  for each branch, a missing value branch uses
+  [`is.na()`](https://rdrr.io/r/base/NA.html), and levels that contain
+  commas are kept intact (also for rule-based models).
+
 ## lorax 0.3.0
+
+CRAN release: 2026-11-24
 
 - [`active_predictors()`](https://lorax.tidymodels.org/dev/reference/active_predictors.md),
   [`as.party()`](https://rdrr.io/pkg/partykit/man/party-coercion.html),
